@@ -1,6 +1,6 @@
 {
   "name": "@pardnchiu/mysql-pool",
-  "description": "A MySQL connection pool solution designed specifically for Node.js, featuring intuitive chaining syntax that integrates query builder capabilities with read-write separation.",
+  "description": "A Node.js MySQL connection pool with read-write splitting, a chainable query builder, and slow query logging",
   "version": "0.1.5",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -26,23 +26,24 @@
     "lint:fix": "eslint src/**/*.ts --fix"
   },
   "keywords": [
-    "typescript",
-    "mysql2",
-    "chain-syntax",
     "mysql",
-    "邱敬幃",
-    "pardnchiu"
+    "mysql2",
+    "connection-pool",
+    "query-builder",
+    "read-write-splitting",
+    "typescript",
+    "nodejs"
   ],
   "author": "Pardn Chiu",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/pardnchiu/nodejs-mysql-pool.git"
+    "url": "git+https://github.com/pardnio/node-mysql-pool.git"
   },
   "bugs": {
-    "url": "https://github.com/pardnchiu/nodejs-mysql-pool/issues"
+    "url": "https://github.com/pardnio/node-mysql-pool/issues"
   },
-  "homepage": "https://github.com/pardnchiu/nodejs-mysql-pool#readme",
+  "homepage": "https://node-mysql-pool.pardn.io",
   "dependencies": {
     "mysql2": "^3.14.1"
   },
