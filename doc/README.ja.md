@@ -3,6 +3,9 @@
 > [!NOTE]
 > この README は [SKILL](https://github.com/agenvoy/skill-readme-generate) によって生成されました。
 
+> [!WARNING]
+> **2026-10-30 にアーカイブしました。** node-mysql-pool の保守は終了しています。最終リリースは `0.1.5` です。`npm install @pardnchiu/mysql-pool` は引き続き利用できますが、新機能、バグ修正、セキュリティ更新は公開されず、issue と pull request も受け付けません。
+
 ***
 
 <p align="center">

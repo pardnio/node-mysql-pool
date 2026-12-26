@@ -3,6 +3,9 @@
 > [!NOTE]
 > 此 README 由 [SKILL](https://github.com/agenvoy/skill-readme-generate) 生成。
 
+> [!WARNING]
+> **已於 2026-10-30 封存。** node-mysql-pool 不再維護，最終版本為 `0.1.5`；`npm install @pardnchiu/mysql-pool` 仍可使用，但不再發布新功能、錯誤修正或安全性更新，也不再受理 issue 與 pull request。
+
 ***
 
 <p align="center">
