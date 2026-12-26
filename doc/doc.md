@@ -1,6 +1,6 @@
 # node-mysql-pool - Documentation
 
-Last updated: 2026-10-07
+Last updated: 2026-12-26
 
 > Back to [README](../README.md)
 
@@ -16,6 +16,12 @@ Last updated: 2026-10-07
 
 ```bash
 npm install @pardnchiu/mysql-pool
+```
+
+MySQL 8 accounts use `caching_sha2_password` by default. With mysql2 3.26.0 or later, logging in to such an account without TLS fails with `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED` unless the server already has the password cached. On a trusted network, pin the last earlier release:
+
+```bash
+npm install --save-exact mysql2@3.25.0
 ```
 
 ### From Source
@@ -39,6 +45,8 @@ The build outputs CommonJS and `.d.ts` files to `dist/`.
 | Write | `config.config` → `config.write` → `config.read` → `DB_WRITE_*` env vars |
 
 A side with an empty `database` creates no pool; querying it throws `read connection is not available.` / `write connection is not available.`.
+
+Only the seven `MySQLConfig` fields reach `mysql2`; any other field, such as `ssl`, is dropped.
 
 ### Environment Variables
 
@@ -78,7 +86,7 @@ interface MySQLConfig {
 ### Basic
 
 ```typescript
-import MySQLPool from "@pardnchiu/mysql-pool";
+import { MySQLPool } from "@pardnchiu/mysql-pool";
 
 async function main() {
   try {
@@ -104,13 +112,17 @@ main();
 ### Initialize with a Config Object
 
 ```typescript
-import MySQLPool from "@pardnchiu/mysql-pool";
+import { MySQLPool } from "@pardnchiu/mysql-pool";
 
 // Read-write split
 await MySQLPool.init({
   read: { host: "replica.local", user: "reader", password: "secret", database: "app" },
   write: { host: "primary.local", user: "writer", password: "secret", database: "app", connectionLimit: 4 },
 });
+```
+
+```typescript
+import { MySQLPool } from "@pardnchiu/mysql-pool";
 
 // One config shared by both pools
 await MySQLPool.init({
@@ -121,7 +133,7 @@ await MySQLPool.init({
 ### Write Operations
 
 ```typescript
-import MySQLPool from "@pardnchiu/mysql-pool";
+import { MySQLPool } from "@pardnchiu/mysql-pool";
 
 try {
   // INSERT returns insertId (or null)
@@ -163,7 +175,7 @@ try {
 ### Advanced: Joins and Pagination Total
 
 ```typescript
-import MySQLPool from "@pardnchiu/mysql-pool";
+import { MySQLPool } from "@pardnchiu/mysql-pool";
 
 interface OrderRow {
   total: number;
@@ -196,12 +208,12 @@ try {
 }
 ```
 
-With `total()`, the query is wrapped as a subquery `AS data` and `orderBy()` applies to the outer query, so sort by the subquery's output column name (such as `id`), not `orders.id`.
+With `total()`, the query is wrapped as a subquery `AS data` and `orderBy()` applies to the outer query, so sort by the subquery's output column name (such as `id`), not `orders.id`. The sort column must be in `select()`, and the selected columns must have distinct names.
 
 ### Raw SQL
 
 ```typescript
-import MySQLPool from "@pardnchiu/mysql-pool";
+import { MySQLPool } from "@pardnchiu/mysql-pool";
 import type { ResultSetHeader } from "mysql2/promise";
 
 try {
@@ -226,9 +238,11 @@ try {
 ### Exports
 
 ```typescript
-import MySQLPool from "@pardnchiu/mysql-pool";       // default export
 import { MySQLPool } from "@pardnchiu/mysql-pool";   // named export
+import MySQLPool from "@pardnchiu/mysql-pool";       // default export
 ```
+
+The package is CommonJS. In native ES modules, use the named export; there the default import is the whole module object, not the class.
 
 `MySQLPool` is a class with only static members and a private constructor. Builder state lives in static fields, so every chain must start with `table()` to reset it.
 
@@ -236,7 +250,7 @@ import { MySQLPool } from "@pardnchiu/mysql-pool";   // named export
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `init` | `init(config?: Record<string, MySQLConfig>): Promise<void>` | Creates the read and write pools and checks out one connection from each to verify them; logs and rethrows on failure |
+| `init` | `init(config?: Record<string, MySQLConfig>): Promise<void>` | Creates the read and write pools and checks out one connection from each to verify them; logs and rethrows on failure; call `close()` before calling it again, because existing pools are not ended |
 | `close` | `close(): Promise<void>` | Ends and clears both pools; called automatically on `SIGINT`/`SIGTERM` before `process.exit(0)` |
 
 ### Query Building
@@ -245,13 +259,13 @@ import { MySQLPool } from "@pardnchiu/mysql-pool";   // named export
 |--------|-----------|-------------|
 | `table` | `table(tableName: string, target?: "read" \| "write"): typeof MySQLPool` | Resets the builder and sets the table and the pool used by `get()`, default `"read"` |
 | `select` | `select(...fields: string[]): typeof MySQLPool` | Sets columns; fields containing `.`, `(`, or `)` are not backtick-quoted, so `COUNT(*) AS c` works |
-| `where` | `where(column: string, operator: any, value?: any): typeof MySQLPool` | Adds an `AND` condition; two arguments imply `=`; `LIKE` wraps the value in `%`; `IN` takes an array |
+| `where` | `where(column: string, operator: any, value?: any): typeof MySQLPool` | Adds an `AND` condition; two arguments imply `=`; uppercase `LIKE` wraps the value in `%`; uppercase `IN` takes a non-empty array |
 | `innerJoin` | `innerJoin(table: string, first: string, operator: string, second?: string): typeof MySQLPool` | `INNER JOIN`; with three arguments the third is `second` and the operator is `=` |
 | `leftJoin` | Same as `innerJoin` | `LEFT JOIN` |
 | `rightJoin` | Same as `innerJoin` | `RIGHT JOIN` |
 | `orderBy` | `orderBy(column: string, direction?: "ASC" \| "DESC" \| "asc" \| "desc"): typeof MySQLPool` | Adds a sort, default `ASC`; logs and skips an invalid direction |
 | `limit` | `limit(num: number): typeof MySQLPool` | Sets `LIMIT` |
-| `offset` | `offset(num: number): typeof MySQLPool` | Sets `OFFSET` |
+| `offset` | `offset(num: number): typeof MySQLPool` | Sets `OFFSET`; needs `limit()` |
 | `total` | `total(): typeof MySQLPool` | Adds a `total` column to every row (`COUNT(*) OVER()`) |
 | `increase` | `increase(target: string, number?: number): typeof MySQLPool` | Adds `target = target + number` to `update()`, default `1` |
 
@@ -263,7 +277,7 @@ The `operator` of `where` and the join methods is written into SQL verbatim; pas
 |--------|-----------|-------------|
 | `get` | `get<T = any>(): Promise<T[]>` | Runs `SELECT` on the pool chosen by `table()` |
 | `insert` | `insert(data: Record<string, any>): Promise<number \| null>` | Runs `INSERT` on the write pool and returns `insertId`, or `null` |
-| `update` | `update(data?: Record<string, any>): Promise<ResultSetHeader>` | Runs `UPDATE` on the write pool, merging `data` with `increase()` SET clauses |
+| `update` | `update(data?: Record<string, any>): Promise<ResultSetHeader>` | Runs `UPDATE` on the write pool, merging `data` with `increase()` SET clauses; without `where()` it updates every row |
 | `upsert` | `upsert(data: Record<string, any>, updateData?: Record<string, any> \| string): Promise<number \| null>` | `INSERT ... ON DUPLICATE KEY UPDATE`; a string `updateData` is used as the raw UPDATE clause, and omitting it updates every column via `VALUES()` |
 | `query` | `query<T = any>(query: string, params?: any[], target?: "read" \| "write"): Promise<T>` | Underlying executor; without `target` it uses the pool from `table()`, and logs `[Slow Query: Nms] [SQL]` above 20ms |
 | `read` | `read<T = any>(query: string, params?: any[]): Promise<T>` | Runs raw SQL on the read pool |

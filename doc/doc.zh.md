@@ -1,6 +1,6 @@
 # node-mysql-pool - 技術文件
 
-最後更新：2026-10-07
+最後更新：2026-12-26
 
 > 返回 [README](./README.zh.md)
 
@@ -16,6 +16,12 @@
 
 ```bash
 npm install @pardnchiu/mysql-pool
+```
+
+MySQL 8 的帳號預設使用 `caching_sha2_password`。搭配 mysql2 3.26.0 以上時，未使用 TLS 登入這類帳號會以 `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED` 失敗，除非伺服器已快取該密碼。在可信任的網路內，可固定使用前一個版本：
+
+```bash
+npm install --save-exact mysql2@3.25.0
 ```
 
 ### 從原始碼建置
@@ -39,6 +45,8 @@ npm run build
 | 寫入 | `config.config` → `config.write` → `config.read` → `DB_WRITE_*` 環境變數 |
 
 `database` 為空字串的一端不會建立連線池；對該端發出查詢會拋出 `read connection is not available.`／`write connection is not available.`。
+
+只有 `MySQLConfig` 的七個欄位會傳給 `mysql2`，其他欄位（例如 `ssl`）會被捨棄。
 
 ### 環境變數
 
@@ -78,7 +86,7 @@ interface MySQLConfig {
 ### 基礎
 
 ```typescript
-import MySQLPool from "@pardnchiu/mysql-pool";
+import { MySQLPool } from "@pardnchiu/mysql-pool";
 
 async function main() {
   try {
@@ -104,13 +112,17 @@ main();
 ### 以設定物件初始化
 
 ```typescript
-import MySQLPool from "@pardnchiu/mysql-pool";
+import { MySQLPool } from "@pardnchiu/mysql-pool";
 
 // 讀寫分離
 await MySQLPool.init({
   read: { host: "replica.local", user: "reader", password: "secret", database: "app" },
   write: { host: "primary.local", user: "writer", password: "secret", database: "app", connectionLimit: 4 },
 });
+```
+
+```typescript
+import { MySQLPool } from "@pardnchiu/mysql-pool";
 
 // 讀寫共用同一組設定
 await MySQLPool.init({
@@ -121,7 +133,7 @@ await MySQLPool.init({
 ### 寫入操作
 
 ```typescript
-import MySQLPool from "@pardnchiu/mysql-pool";
+import { MySQLPool } from "@pardnchiu/mysql-pool";
 
 try {
   // INSERT，回傳 insertId（無則為 null）
@@ -163,7 +175,7 @@ try {
 ### 進階：JOIN 與分頁總數
 
 ```typescript
-import MySQLPool from "@pardnchiu/mysql-pool";
+import { MySQLPool } from "@pardnchiu/mysql-pool";
 
 interface OrderRow {
   total: number;
@@ -196,12 +208,12 @@ try {
 }
 ```
 
-使用 `total()` 時，原查詢會被包成子查詢 `AS data`，`orderBy()` 套用在外層，因此排序欄位需使用子查詢輸出的欄位名（如 `id`），而非 `orders.id`。
+使用 `total()` 時，原查詢會被包成子查詢 `AS data`，`orderBy()` 套用在外層，因此排序欄位需使用子查詢輸出的欄位名（如 `id`），而非 `orders.id`。排序欄位必須列在 `select()` 中，且選取的欄位名稱不可重複。
 
 ### 原生 SQL
 
 ```typescript
-import MySQLPool from "@pardnchiu/mysql-pool";
+import { MySQLPool } from "@pardnchiu/mysql-pool";
 import type { ResultSetHeader } from "mysql2/promise";
 
 try {
@@ -226,9 +238,11 @@ try {
 ### 匯出
 
 ```typescript
-import MySQLPool from "@pardnchiu/mysql-pool";       // 預設匯出
 import { MySQLPool } from "@pardnchiu/mysql-pool";   // 具名匯出
+import MySQLPool from "@pardnchiu/mysql-pool";       // 預設匯出
 ```
+
+套件為 CommonJS。在原生 ES 模組中請用具名匯出；此時預設匯入得到的是整個模組物件，不是類別。
 
 `MySQLPool` 為僅含 static 成員的類別，建構子為 private；查詢建構器狀態存放於 static 欄位，每條鏈必須以 `table()` 開頭以重設狀態。
 
@@ -236,7 +250,7 @@ import { MySQLPool } from "@pardnchiu/mysql-pool";   // 具名匯出
 
 | 方法 | 簽章 | 說明 |
 |------|------|------|
-| `init` | `init(config?: Record<string, MySQLConfig>): Promise<void>` | 建立讀寫連線池並各取一條連線驗證可用；失敗時記錄錯誤並拋出 |
+| `init` | `init(config?: Record<string, MySQLConfig>): Promise<void>` | 建立讀寫連線池並各取一條連線驗證可用；失敗時記錄錯誤並拋出；再次呼叫前先執行 `close()`，既有連線池不會自動關閉 |
 | `close` | `close(): Promise<void>` | 關閉並清空讀寫連線池；行程收到 `SIGINT`／`SIGTERM` 時會自動呼叫後 `process.exit(0)` |
 
 ### 查詢建構
@@ -245,13 +259,13 @@ import { MySQLPool } from "@pardnchiu/mysql-pool";   // 具名匯出
 |------|------|------|
 | `table` | `table(tableName: string, target?: "read" \| "write"): typeof MySQLPool` | 重設建構器並指定資料表與 `get()` 使用的連線池，預設 `"read"` |
 | `select` | `select(...fields: string[]): typeof MySQLPool` | 指定欄位；含 `.`、`(`、`)` 的欄位不加反引號，可用於 `COUNT(*) AS c` |
-| `where` | `where(column: string, operator: any, value?: any): typeof MySQLPool` | 加入 `AND` 條件；兩參數時運算子為 `=`；`LIKE` 自動前後加 `%`；`IN` 接受陣列 |
+| `where` | `where(column: string, operator: any, value?: any): typeof MySQLPool` | 加入 `AND` 條件；兩參數時運算子為 `=`；大寫 `LIKE` 自動前後加 `%`；大寫 `IN` 接受非空陣列 |
 | `innerJoin` | `innerJoin(table: string, first: string, operator: string, second?: string): typeof MySQLPool` | `INNER JOIN`；三參數時第三個參數為 `second`，運算子為 `=` |
 | `leftJoin` | 同 `innerJoin` | `LEFT JOIN` |
 | `rightJoin` | 同 `innerJoin` | `RIGHT JOIN` |
 | `orderBy` | `orderBy(column: string, direction?: "ASC" \| "DESC" \| "asc" \| "desc"): typeof MySQLPool` | 加入排序，預設 `ASC`；方向不合法時記錄錯誤並略過 |
 | `limit` | `limit(num: number): typeof MySQLPool` | 設定 `LIMIT` |
-| `offset` | `offset(num: number): typeof MySQLPool` | 設定 `OFFSET` |
+| `offset` | `offset(num: number): typeof MySQLPool` | 設定 `OFFSET`；須搭配 `limit()` |
 | `total` | `total(): typeof MySQLPool` | 結果每列附帶 `total` 欄位（`COUNT(*) OVER()`） |
 | `increase` | `increase(target: string, number?: number): typeof MySQLPool` | 為 `update()` 加入 `target = target + number`，預設 `1` |
 
@@ -263,7 +277,7 @@ import { MySQLPool } from "@pardnchiu/mysql-pool";   // 具名匯出
 |------|------|------|
 | `get` | `get<T = any>(): Promise<T[]>` | 執行 `SELECT`，使用 `table()` 指定的連線池 |
 | `insert` | `insert(data: Record<string, any>): Promise<number \| null>` | 寫入池執行 `INSERT`，回傳 `insertId`，無則 `null` |
-| `update` | `update(data?: Record<string, any>): Promise<ResultSetHeader>` | 寫入池執行 `UPDATE`，合併 `data` 與 `increase()` 的 SET 子句 |
+| `update` | `update(data?: Record<string, any>): Promise<ResultSetHeader>` | 寫入池執行 `UPDATE`，合併 `data` 與 `increase()` 的 SET 子句；沒有 `where()` 時會更新所有資料列 |
 | `upsert` | `upsert(data: Record<string, any>, updateData?: Record<string, any> \| string): Promise<number \| null>` | `INSERT ... ON DUPLICATE KEY UPDATE`；`updateData` 為字串時作為原生 UPDATE 子句，省略時以 `VALUES()` 更新所有欄位 |
 | `query` | `query<T = any>(query: string, params?: any[], target?: "read" \| "write"): Promise<T>` | 底層執行器；未指定 `target` 時沿用 `table()` 的設定，超過 20ms 輸出 `[Slow Query: Nms] [SQL]` |
 | `read` | `read<T = any>(query: string, params?: any[]): Promise<T>` | 以讀取池執行原生 SQL |
